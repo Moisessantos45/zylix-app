@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:zylix/config/service/native_bridge.dart';
+import 'package:zylix/config/service/file_picker_service.dart';
 
 mixin PdfFileSelectorMixin<T extends StatefulWidget> on State<T> {
   ValueNotifier<List<String>> selectedFilesPaths = ValueNotifier<List<String>>(
@@ -11,11 +11,11 @@ mixin PdfFileSelectorMixin<T extends StatefulWidget> on State<T> {
   ValueNotifier<bool> isProcessing = ValueNotifier<bool>(false);
 
   Future<void> selectFiles() async {
-    final files = await NativeBridge.pickMultiplePDFs();
+    final files = await FilePickerService.instance.pickMultiplePdfs();
     debugPrint('Files seleccionadas: $files');
 
     if (files.isEmpty) return;
-    final filesNames = await NativeBridge.getFileNamesBatch(files);
+    final filesNames = await FilePickerService.instance.getFileNamesBatch(files);
 
     selectedFilesPaths.value = List<String>.from(selectedFilesPaths.value)..addAll(files);
     thumbnails.value = List<String>.from(thumbnails.value)..addAll(filesNames);
@@ -28,7 +28,7 @@ mixin PdfFileSelectorMixin<T extends StatefulWidget> on State<T> {
   }
 
   Future<void> getDirectoryPath() async {
-    final directory = await NativeBridge.pickFolder();
+    final directory = await FilePickerService.instance.pickFolder();
     if (directory == null) return;
     debugPrint('Directorio seleccionado: $directory');
     directoryPath.value = directory;

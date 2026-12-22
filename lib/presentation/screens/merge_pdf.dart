@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:zylix/config/service/native_bridge.dart';
+import 'package:zylix/config/service/pdf_service.dart';
 import 'package:zylix/config/utils/snackbar_helper.dart';
 import 'package:zylix/presentation/shared/color.dart';
 import 'package:zylix/presentation/shared/pdf_file_selector_mixin.dart';
@@ -29,7 +29,7 @@ class _MergePdfScreenState extends State<MergePdfScreen>
     await Future.delayed(Duration.zero);
   
     try {
-      await NativeBridge.mergePdfs(
+      await PdfService.instance.mergePdfs(
         selectedFilesPaths.value,
         pdfNameController.text.isEmpty ? "document" : pdfNameController.text,
         directoryPath.value,

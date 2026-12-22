@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:zylix/config/service/native_bridge.dart';
+import 'package:zylix/config/service/file_picker_service.dart';
+import 'package:zylix/config/service/pdf_service.dart';
 import 'package:zylix/config/utils/snackbar_helper.dart';
 import 'package:zylix/presentation/widgets/widgets.dart';
 
@@ -18,11 +19,11 @@ class _OptimizePdfScreenState extends State<OptimizePdfScreen> {
   ValueNotifier<bool> isProcessing = ValueNotifier<bool>(false);
 
   Future<void> selectFiles() async {
-    final files = await NativeBridge.pickMultiplePDFs();
+    final files = await FilePickerService.instance.pickMultiplePdfs();
     debugPrint('Files seleccionadas: $files');
 
     if (files.isEmpty) return;
-    final filesNames = await NativeBridge.getFileNamesBatch(files);
+    final filesNames = await FilePickerService.instance.getFileNamesBatch(files);
 
     selectedFilesPaths.value = List<String>.from(selectedFilesPaths.value)..addAll(files);
     thumbnails.value = List<String>.from(thumbnails.value)..addAll(filesNames);
@@ -36,7 +37,7 @@ class _OptimizePdfScreenState extends State<OptimizePdfScreen> {
   }
 
   Future<void> getDirectoryPath() async {
-    final directory = await NativeBridge.pickFolder();
+    final directory = await FilePickerService.instance.pickFolder();
     if (directory == null) return;
     debugPrint('Directorio seleccionado: $directory');
 
@@ -58,7 +59,7 @@ class _OptimizePdfScreenState extends State<OptimizePdfScreen> {
     await Future.delayed(Duration.zero);
 
     try {
-      await NativeBridge.optimizePdf(
+      await PdfService.instance.optimizePdf(
         selectedFilesPaths.value,
         int.tryParse(quantity.value.toString()) ?? 80,
         directoryPath.value,

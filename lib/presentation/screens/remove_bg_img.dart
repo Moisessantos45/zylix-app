@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:zylix/config/service/native_bridge.dart';
+import 'package:zylix/config/service/image_service.dart';
 import 'package:zylix/config/utils/snackbar_helper.dart';
 import 'package:zylix/presentation/shared/color.dart';
 import 'package:zylix/presentation/shared/grid_scroll_mixin.dart';
@@ -23,7 +23,7 @@ class _RemoveBgImageScreenState extends State<RemoveBgImageScreen>
     isProcessing.value = true;
     await Future.delayed(Duration.zero);
     try {
-      await NativeBridge.removeImageBackground(
+      await ImageService.instance.removeImageBackground(
         selectedFilesPaths.value,
         directoryPath.value,
       );

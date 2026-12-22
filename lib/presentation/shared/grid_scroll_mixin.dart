@@ -1,19 +1,20 @@
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
-import 'package:zylix/config/service/custom_content_image_provider.dart';
-import 'package:zylix/config/service/native_bridge.dart';
+import 'package:zylix/config/service/file_picker_service.dart';
+import 'package:zylix/presentation/shared/image_selection_controller.dart';
 
 mixin GridScrollMixin<T extends StatefulWidget> on State<T> {
   late ScrollController scrollController;
-  ValueNotifier<String> directoryPath = ValueNotifier<String>('');
-  ValueNotifier<List<String>> selectedFilesPaths = ValueNotifier<List<String>>(
-    [],
-  );
-  ValueNotifier<List<Uint8List?>> thumbnails = ValueNotifier<List<Uint8List?>>(
-    [],
-  );
-  ValueNotifier<int> loadedCount = ValueNotifier<int>(0);
-  static const int BATCH_SIZE = 20;
+  late final ImageSelectionController selectionController;
+
+  ValueNotifier<String> get directoryPath => selectionController.directoryPath;
+  ValueNotifier<List<String>> get selectedFilesPaths =>
+      selectionController.selectedFilesPaths;
+  ValueNotifier<List<Uint8List?>> get thumbnails =>
+      selectionController.thumbnails;
+  ValueNotifier<int> get loadedCount => selectionController.loadedCount;
+
+  static const int batchSize = ImageSelectionController.batchSize;
 
   void _initScrollController() {
     scrollController = ScrollController();
@@ -21,144 +22,73 @@ mixin GridScrollMixin<T extends StatefulWidget> on State<T> {
   }
 
   void _onScroll() {
+    if (!scrollController.hasClients) return;
     if (scrollController.position.pixels >
         scrollController.position.maxScrollExtent - 500) {
-      loadNextBatch();
+      selectionController.loadNextBatch();
     }
   }
 
   Future<void> selectFiles() async {
-    final images = await NativeBridge.pickMultipleImages();
+    final images = await FilePickerService.instance.pickMultipleImages();
     debugPrint('Imágenes seleccionadas: $images');
 
-    if (images.isEmpty) return;
+    if (images.isEmpty || !mounted) return;
 
-    final int previousCount = selectedFilesPaths.value.length;
-
-    if (!mounted) return;
-    selectedFilesPaths.value = [...selectedFilesPaths.value, ...images];
-
-    thumbnails.value.addAll(List.generate(images.length, (_) => null));
+    final previousCount = await selectionController.addSelectedImages(images);
+    if (previousCount == null || !mounted) return;
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      loadNewImagesBatch(previousCount);
+      if (mounted) {
+        selectionController.loadNewImagesBatch(previousCount);
+      }
     });
   }
 
   Future<void> getDirectoryPath() async {
-    final directory = await NativeBridge.pickFolder();
-    if (directory == null) return;
+    final directory = await FilePickerService.instance.pickFolder();
+    if (directory == null || !mounted) return;
 
     debugPrint('Directorio seleccionado: $directory');
-
-    if (!mounted) return;
-    directoryPath.value = directory;
+    selectionController.setDirectoryPath(directory);
   }
 
   bool isSelectionValid() {
-    if (selectedFilesPaths.value.isEmpty) {
+    final error = selectionController.validateSelection();
+    if (error != null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text("Selecciona imágenes primero"),
-          backgroundColor: Colors.red,
-        ),
+        SnackBar(content: Text(error), backgroundColor: Colors.red),
       );
       return false;
     }
-
-    if (directoryPath.value.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text("Selecciona directorio de salida"),
-          backgroundColor: Colors.red,
-        ),
-      );
-      return false;
-    }
-
     return true;
   }
 
-  Future<void> loadNextBatch() async {
-    final start = loadedCount.value;
-    final end = (loadedCount.value + BATCH_SIZE).clamp(
-      0,
-      selectedFilesPaths.value.length,
-    );
+  Future<void> loadNextBatch() => selectionController.loadNextBatch();
 
-    if (start >= selectedFilesPaths.value.length || start >= end) return;
+  Future<void> loadNewImagesBatch(int startIndex) =>
+      selectionController.loadNewImagesBatch(startIndex);
 
-    debugPrint('Cargando batch $start-$end');
-
-    final batchUris = selectedFilesPaths.value.sublist(start, end);
-    final batchBytes = await ContentUriImageProvider.loadThumbnailsBatch(
-      uris: batchUris,
-      maxSize: 200,
-      quality: 75,
-    );
-
-    if (mounted) {
-      final updated = List<Uint8List?>.from(thumbnails.value);
-      for (int i = 0; i < batchBytes.length; i++) {
-        updated[start + i] = batchBytes[i];
-      }
-      thumbnails.value = updated;
-      loadedCount.value = end;
-    }
-  }
-
-  Future<void> loadNewImagesBatch(int startIndex) async {
-    int current = startIndex;
-    while (current < selectedFilesPaths.value.length) {
-      final end = (current + BATCH_SIZE).clamp(0, selectedFilesPaths.value.length);
-      final batchUris = selectedFilesPaths.value.sublist(current, end);
-      final batchBytes = await ContentUriImageProvider.loadThumbnailsBatch(
-        uris: batchUris,
-        maxSize: 200,
-        quality: 75,
-      );
-      if (!mounted) return;
-      final updated = List<Uint8List?>.from(thumbnails.value);
-      for (int i = 0; i < batchBytes.length; i++) {
-        updated[current + i] = batchBytes[i];
-      }
-      thumbnails.value = updated;
-      loadedCount.value = end;
-      current = end;
-    }
-  }
-
-  void removeImage(int index) {
-    if (index < 0 || index >= selectedFilesPaths.value.length) return;
-
-    selectedFilesPaths.value.removeAt(index);
-
-    thumbnails.value.removeAt(index);
-
-    if (index < loadedCount.value) {
-      loadedCount.value = loadedCount.value - 1;
-    }
-  }
+  void removeImage(int index) => selectionController.removeImage(index);
 
   void scrollToTop() => scrollController.animateTo(
     0,
-    duration: Duration(milliseconds: 300),
+    duration: const Duration(milliseconds: 300),
     curve: Curves.easeOut,
   );
 
   @override
   void initState() {
     super.initState();
+    selectionController = ImageSelectionController();
     _initScrollController();
   }
 
   @override
   void dispose() {
-    super.dispose();
+    scrollController.removeListener(_onScroll);
     scrollController.dispose();
-    selectedFilesPaths.value.clear();
-    thumbnails.value.clear();
-    directoryPath.value = '';
-    loadedCount.value = 0;
+    selectionController.dispose();
+    super.dispose();
   }
 }

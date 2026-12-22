@@ -1,7 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:zylix/config/config.dart';
-import 'package:zylix/config/service/native_bridge.dart';
+import 'package:zylix/config/service/app_system_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:zylix/presentation/utils/compare_version.dart';
 
@@ -21,7 +21,7 @@ class Api {
       return;
     }
 
-    final version = await NativeBridge.getAppVersion();
+    final version = await AppSystemService.instance.getAppVersion();
     debugPrint("Versión local instalada: $version");
     if (version == null) return;
 
@@ -48,7 +48,7 @@ class Api {
 
         if (remoteVersion.isNotEmpty &&
             compareVersions(remoteVersion, currentVersion) > 0) {
-          await NativeBridge.showNotification(
+          await AppSystemService.instance.showNotification(
             "Actualización disponible",
             "Nueva versión $remoteVersion disponible. ¡Actualiza ahora!",
             "update_available",

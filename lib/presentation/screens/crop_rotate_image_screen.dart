@@ -2,7 +2,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_cropper/image_cropper.dart';
-import 'package:zylix/config/service/native_bridge.dart';
+import 'package:zylix/config/service/file_picker_service.dart';
 import 'package:zylix/config/utils/snackbar_helper.dart';
 import 'package:zylix/presentation/shared/color.dart';
 import 'package:zylix/presentation/widgets/widgets.dart';
@@ -22,7 +22,7 @@ class _CropRotateImageScreenState extends State<CropRotateImageScreen> {
 
   Future<void> _pickImage() async {
     try {
-      final uris = await NativeBridge.pickMultipleImages();
+      final uris = await FilePickerService.instance.pickMultipleImages();
       if (uris.isEmpty) return;
       _selectedImageUri.value = uris.first;
       _croppedImagePath.value = null;
@@ -61,7 +61,7 @@ class _CropRotateImageScreenState extends State<CropRotateImageScreen> {
   }
 
   Future<String> _resolveContentUri(String contentUri) async {
-    final bytes = await NativeBridge.getBytesFromUri(contentUri);
+    final bytes = await FilePickerService.instance.getBytesFromUri(contentUri);
     if (bytes.isEmpty) {
       throw Exception('No se pudo leer la imagen seleccionada.');
     }
@@ -73,7 +73,7 @@ class _CropRotateImageScreenState extends State<CropRotateImageScreen> {
   }
 
   Future<void> _pickFolder() async {
-    final dir = await NativeBridge.pickFolder();
+    final dir = await FilePickerService.instance.pickFolder();
     if (dir == null) return;
     _directoryPath.value = dir;
   }
@@ -93,7 +93,7 @@ class _CropRotateImageScreenState extends State<CropRotateImageScreen> {
      await Future.delayed(Duration.zero);
     try {
       final fileName = 'cropped_${DateTime.now().millisecondsSinceEpoch}.jpg';
-      await NativeBridge.copyUriToDirectory(
+      await FilePickerService.instance.copyUriToDirectory(
         Uri.file(path).toString(),
         _directoryPath.value,
         fileName,

@@ -1,12 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:dio/dio.dart';
-import 'package:path_provider/path_provider.dart';
-import 'package:zylix/config/config.dart';
-import 'package:zylix/config/service/native_bridge.dart';
+import 'package:zylix/config/service/app_update_service.dart';
 import 'package:zylix/config/utils/snackbar_helper.dart';
-import 'package:zylix/domain/file.dart';
 import 'package:zylix/presentation/shared/color.dart';
-import 'package:zylix/presentation/utils/compare_version.dart';
 import 'package:zylix/presentation/widgets/organisms/info_section.dart';
 
 class AboutScreen extends StatefulWidget {
@@ -18,137 +13,61 @@ class AboutScreen extends StatefulWidget {
 
 class _AboutScreenState extends State<AboutScreen> {
   final GlobalKey<ScaffoldState> scaffoldKey = GlobalKey<ScaffoldState>();
-  final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
-  ValueNotifier<bool> downloading = ValueNotifier(false);
-  ValueNotifier<double> downloadProgress = ValueNotifier(0.0);
-  ValueNotifier<String> versionCode = ValueNotifier("1.0.0");
-  DateTime currentDate = DateTime.now();
-
-  Future<void> _installAPK(String pathFile) async {
-    final directory = await getExternalStorageDirectory();
-    final filePath = '${directory?.path}/$pathFile';
-
-    NativeBridge.installApk(filePath)
-        .then((_) {
-          debugPrint("Instalación iniciada");
-        })
-        .catchError((error) {
-          debugPrint("Error al iniciar la instalación");
-        })
-        .whenComplete(() {
-          downloading.value = false;
-        });
-  }
+  final ValueNotifier<bool> downloading = ValueNotifier(false);
+  final ValueNotifier<double> downloadProgress = ValueNotifier(0.0);
+  final ValueNotifier<String> versionCode = ValueNotifier('1.0.0');
+  final DateTime currentDate = DateTime.now();
 
   Future<void> _initializeVersion() async {
-    debugPrint("Obteniendo versión de la aplicación... ${Config.API_URL}");
-    if (Config.API_URL.isEmpty) {
-      debugPrint("ERROR: API_URL vacío, abortando...");
-      return;
-    }
-
-    final version = await NativeBridge.getAppVersion();
-    debugPrint("Version: $version");
-    if (version == null) return;
-
-    versionCode.value = version['version'] ?? versionCode.value;
+    final installedVersion = await AppUpdateService.instance
+        .getInstalledVersion();
+    if (!mounted || installedVersion == null) return;
+    versionCode.value = installedVersion;
   }
 
-  Future<void> downloadAPK({
-    required String fileId,
-    required String fileName,
-  }) async {
+  Future<void> _checkVersion(String currentVersion) async {
+    if (downloading.value) return;
     downloading.value = true;
     downloadProgress.value = 0.0;
 
     try {
-      final dio = Dio();
-      final directory = await getExternalStorageDirectory();
-      final savePath = '${directory?.path}/$fileName';
-
-      final response = await dio.download(
-        '${Config.API_URL}/download/$fileId',
-        savePath,
-        options: Options(method: 'GET', responseType: ResponseType.stream),
-        onReceiveProgress: (received, total) {
-          if (total != -1) {
-            final progress = received / total;
-            downloadProgress.value = progress;
-            debugPrint("Progreso: ${(progress * 100).toStringAsFixed(0)}%");
-          }
-        },
+      final result = await AppUpdateService.instance.checkForUpdate(
+        currentVersion,
       );
 
-      if (response.statusCode != 200) {
-        throw Exception(
-          "Error al descargar el APK (Status: ${response.statusCode})",
-        );
-      }
-
-      debugPrint("APK descargado correctamente en: $savePath");
-      await _installAPK(fileName);
-    } catch (e) {
-      debugPrint("Error al descargar el APK: $e");
-      showGlobalSnackBar("Error al descargar la actualización", isError: true);
-    } finally {
-      downloading.value = false;
-    }
-  }
-
-  Future<void> checkVersion(String currentVersion) async {
-    if (downloading.value) return;
-    downloading.value = true;
-
-    bool willDownload = false;
-    try {
-      final dio = Dio();
-
-      final response = await dio.get(
-        '${Config.API_URL}/version/zylix',
-        queryParameters: {'platforms': 'android'},
-      );
-
-      if (response.statusCode == 200 && response.data['data'] != null) {
-        final fileData = response.data['data'];
-        final file = FileResponse.fromJson(fileData);
-
-        final remoteVersion = file.lastVersion.isNotEmpty
-            ? file.lastVersion
-            : extractVersionFromName(file.name);
-
-        debugPrint(
-          "Versión remota: $remoteVersion | Versión actual: $currentVersion",
-        );
-
-        if (remoteVersion.isNotEmpty &&
-            compareVersions(remoteVersion, currentVersion) > 0) {
+      switch (result.status) {
+        case UpdateCheckStatus.updateAvailable:
+          final file = result.file;
+          if (file == null) return;
           showGlobalSnackBar(
-            "Nueva versión disponible ($remoteVersion). Descargando...",
+            'Nueva versión disponible (${result.remoteVersion}). Descargando...',
           );
-          willDownload = true;
-          await downloadAPK(fileId: file.id, fileName: file.name);
-        } else {
-          showGlobalSnackBar("Ya tienes la última versión");
-        }
-      } else {
-        showGlobalSnackBar("No se encontraron actualizaciones");
+          await AppUpdateService.instance.downloadAndInstallApk(
+            fileId: file.id,
+            fileName: file.name,
+            onProgress: (progress) {
+              if (mounted) downloadProgress.value = progress;
+            },
+          );
+          break;
+        case UpdateCheckStatus.upToDate:
+          showGlobalSnackBar('Ya tienes la última versión');
+          break;
+        case UpdateCheckStatus.notFound:
+          showGlobalSnackBar('No se encontraron actualizaciones');
+          break;
+        case UpdateCheckStatus.error:
+          showGlobalSnackBar(
+            'Error al verificar actualizaciones',
+            isError: true,
+          );
+          break;
       }
-
-      debugPrint('Versión verificada correctamente');
-    } on DioException catch (e) {
-      if (e.response?.statusCode == 500) {
-        debugPrint(
-          'Servidor API con error (${e.response?.statusCode}), usando versión local',
-        );
-      } else {
-        debugPrint('Error de red/API: ${e.message}');
-      }
-      showGlobalSnackBar("Error al verificar actualizaciones", isError: true);
     } catch (e) {
-      debugPrint('Error al verificar la versión: $e');
-      showGlobalSnackBar("Error al verificar actualizaciones", isError: true);
+      debugPrint('Error al descargar el APK: $e');
+      showGlobalSnackBar('Error al descargar la actualización', isError: true);
     } finally {
-      if (mounted && !willDownload) {
+      if (mounted) {
         downloading.value = false;
       }
     }
@@ -157,9 +76,15 @@ class _AboutScreenState extends State<AboutScreen> {
   @override
   void initState() {
     super.initState();
-    Future.microtask(() {
-      _initializeVersion();
-    });
+    Future.microtask(_initializeVersion);
+  }
+
+  @override
+  void dispose() {
+    downloading.dispose();
+    downloadProgress.dispose();
+    versionCode.dispose();
+    super.dispose();
   }
 
   @override
@@ -179,8 +104,8 @@ class _AboutScreenState extends State<AboutScreen> {
             backgroundColor: Colors.transparent,
             elevation: 0,
             centerTitle: true,
-            title: Text(
-              "Zylix",
+            title: const Text(
+              'Zylix',
               style: TextStyle(fontWeight: FontWeight.bold, fontSize: 22),
             ),
           ),
@@ -234,7 +159,7 @@ class _AboutScreenState extends State<AboutScreen> {
                               ),
                               const SizedBox(height: 24),
                               const Text(
-                                "Zylix",
+                                'Zylix',
                                 style: TextStyle(
                                   color: Colors.black,
                                   fontSize: 32,
@@ -257,8 +182,8 @@ class _AboutScreenState extends State<AboutScreen> {
                                   ),
                                 ),
                                 child: Text(
-                                  "Versión ${versionCode.value.toString()}",
-                                  style: TextStyle(
+                                  'Versión ${versionCode.value}',
+                                  style: const TextStyle(
                                     color: Colors.black,
                                     fontSize: 16,
                                     fontWeight: FontWeight.w600,
@@ -267,7 +192,7 @@ class _AboutScreenState extends State<AboutScreen> {
                               ),
                               const SizedBox(height: 16),
                               Text(
-                                "La aplicación Zylix es una herramienta innovadora diseñada para optimizar y simplificar la gestión de documentos PDF. Con una interfaz intuitiva y funcionalidades avanzadas, Zylix permite a los usuarios dividir, fusionar, comprimir y convertir archivos PDF de manera eficiente. Ya sea para uso personal o profesional, Zylix ofrece una solución completa para todas las necesidades relacionadas con documentos PDF.",
+                                'La aplicación Zylix es una herramienta innovadora diseñada para optimizar y simplificar la gestión de documentos PDF. Con una interfaz intuitiva y funcionalidades avanzadas, Zylix permite a los usuarios dividir, fusionar, comprimir y convertir archivos PDF de manera eficiente. Ya sea para uso personal o profesional, Zylix ofrece una solución completa para todas las necesidades relacionadas con documentos PDF.',
                                 textAlign: TextAlign.left,
                                 style: TextStyle(
                                   color: Colors.grey.shade600,
@@ -277,62 +202,61 @@ class _AboutScreenState extends State<AboutScreen> {
                               ),
                               const SizedBox(height: 20),
                               InfoSection(
-                                title: "Información",
+                                title: 'Información',
                                 items: [
                                   InfoItem(
                                     icon: Icons.info_outline,
-                                    title: "Versión",
-                                    value:
-                                        "${versionCode.value.toString()} (Build 7)",
+                                    title: 'Versión',
+                                    value: '${versionCode.value} (Build 7)',
                                   ),
                                   InfoItem(
                                     icon: Icons.code,
-                                    title: "Framework",
-                                    value: "Flutter 3.x",
+                                    title: 'Framework',
+                                    value: 'Flutter 3.x',
                                   ),
                                 ],
                               ),
                               const SizedBox(height: 24),
                               InfoSection(
-                                title: "Desarrollador",
+                                title: 'Desarrollador',
                                 items: [
                                   InfoItem(
                                     icon: Icons.person_outline,
-                                    title: "Creado por",
-                                    value: "Moises santos",
+                                    title: 'Creado por',
+                                    value: 'Moises santos',
                                   ),
                                   InfoItem(
                                     icon: Icons.email_outlined,
-                                    title: "Contacto",
-                                    value: "moisessantoshdz45@gmail.com",
+                                    title: 'Contacto',
+                                    value: 'moisessantoshdz45@gmail.com',
                                   ),
                                   InfoItem(
                                     icon: Icons.public,
-                                    title: "Sitio web",
-                                    value: "https://portafolio.mmabitec.uk",
+                                    title: 'Sitio web',
+                                    value: 'https://portafolio.mmabitec.uk',
                                   ),
                                 ],
                               ),
                               const SizedBox(height: 24),
                               InfoSection(
-                                title: "Legal",
+                                title: 'Legal',
                                 items: [
                                   InfoItem(
                                     icon: Icons.gavel,
-                                    title: "Licencia",
-                                    value: "MIT License",
+                                    title: 'Licencia',
+                                    value: 'MIT License',
                                     isLink: true,
                                   ),
                                   InfoItem(
                                     icon: Icons.security,
-                                    title: "Política de privacidad",
-                                    value: "Ver documento",
+                                    title: 'Política de privacidad',
+                                    value: 'Ver documento',
                                     isLink: true,
                                   ),
                                   InfoItem(
                                     icon: Icons.description,
-                                    title: "Términos de uso",
-                                    value: "Ver documento",
+                                    title: 'Términos de uso',
+                                    value: 'Ver documento',
                                     isLink: true,
                                     isLast: true,
                                   ),
@@ -367,7 +291,8 @@ class _AboutScreenState extends State<AboutScreen> {
                                   child: ElevatedButton(
                                     onPressed: downloading.value
                                         ? null
-                                        : () => checkVersion(versionCode.value),
+                                        : () =>
+                                              _checkVersion(versionCode.value),
                                     style: ElevatedButton.styleFrom(
                                       backgroundColor: Colors.transparent,
                                       shadowColor: Colors.transparent,
@@ -380,7 +305,7 @@ class _AboutScreenState extends State<AboutScreen> {
                                           MainAxisAlignment.center,
                                       children: [
                                         downloading.value
-                                            ? SizedBox(
+                                            ? const SizedBox(
                                                 width: 22,
                                                 height: 22,
                                                 child:
@@ -389,7 +314,7 @@ class _AboutScreenState extends State<AboutScreen> {
                                                       strokeWidth: 2,
                                                     ),
                                               )
-                                            : Icon(
+                                            : const Icon(
                                                 Icons.system_update_alt,
                                                 color: Colors.white,
                                                 size: 22,
@@ -397,9 +322,9 @@ class _AboutScreenState extends State<AboutScreen> {
                                         const SizedBox(width: 12),
                                         Text(
                                           downloading.value
-                                              ? "Descargando... ${(downloadProgress.value * 100).toStringAsFixed(0)}%"
-                                              : "Buscar Actualizaciones",
-                                          style: TextStyle(
+                                              ? 'Descargando... ${(downloadProgress.value * 100).toStringAsFixed(0)}%'
+                                              : 'Buscar Actualizaciones',
+                                          style: const TextStyle(
                                             color: Colors.white,
                                             fontSize: 16,
                                             fontWeight: FontWeight.bold,
@@ -410,10 +335,9 @@ class _AboutScreenState extends State<AboutScreen> {
                                   ),
                                 ),
                               ),
-
                               const SizedBox(height: 32),
                               Text(
-                                "© ${currentDate.year} Zylix. Todos los derechos reservados.",
+                                '© ${currentDate.year} Zylix. Todos los derechos reservados.',
                                 textAlign: TextAlign.left,
                                 style: TextStyle(
                                   color: Colors.grey.shade600,

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:zylix/config/service/native_bridge.dart';
+import 'package:zylix/config/service/file_picker_service.dart';
 import 'package:zylix/config/utils/snackbar_helper.dart';
 import 'package:zylix/presentation/shared/color.dart';
 import 'package:zylix/presentation/utils/uri_image.dart';
@@ -24,7 +24,7 @@ class _DocumentScannerScreenState extends State<DocumentScannerScreen> {
   Future<void> _startScan() async {
     _isScanning.value = true;
     try {
-      final result = await NativeBridge.scanDocument();
+      final result = await FilePickerService.instance.scanDocument();
       if (result == null) {
         return;
       }
@@ -53,7 +53,7 @@ class _DocumentScannerScreenState extends State<DocumentScannerScreen> {
   }
 
   Future<void> _pickFolder() async {
-    final dir = await NativeBridge.pickFolder();
+    final dir = await FilePickerService.instance.pickFolder();
     if (dir == null) return;
     _directoryPath.value = dir;
   }
@@ -74,7 +74,7 @@ class _DocumentScannerScreenState extends State<DocumentScannerScreen> {
     _isSaving.value = true;
     await Future.delayed(Duration.zero);
     try {
-      await NativeBridge.copyUriToDirectory(
+      await FilePickerService.instance.copyUriToDirectory(
         pdfUri,
         _directoryPath.value,
         'scanned_document.pdf',
@@ -106,7 +106,7 @@ class _DocumentScannerScreenState extends State<DocumentScannerScreen> {
     _isSaving.value = true;
     try {
       for (int i = 0; i < images.length; i++) {
-        await NativeBridge.copyUriToDirectory(
+        await FilePickerService.instance.copyUriToDirectory(
           images[i],
           _directoryPath.value,
           'scanned_page_${(i + 1).toString().padLeft(2, '0')}.jpg',

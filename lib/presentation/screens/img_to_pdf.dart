@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:zylix/config/service/native_bridge.dart';
+import 'package:zylix/config/service/pdf_service.dart';
 import 'package:zylix/config/utils/snackbar_helper.dart';
 import 'package:zylix/presentation/shared/color.dart';
 import 'package:zylix/presentation/shared/grid_scroll_mixin.dart';
@@ -24,7 +24,7 @@ class _ImageToPdfScreenState extends State<ImageToPdfScreen>
     isProcessing.value = true;
     await Future.delayed(Duration.zero);
     try {
-      await NativeBridge.imgToPdf(
+      await PdfService.instance.imgToPdf(
         selectedFilesPaths.value,
         pdfNameController.text.isEmpty ? 'documento' : pdfNameController.text,
         directoryPath.value,

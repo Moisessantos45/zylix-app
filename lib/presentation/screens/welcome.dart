@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:zylix/config/service/native_bridge.dart';
+import 'package:zylix/config/service/app_system_service.dart';
 import 'package:zylix/presentation/screens/home.dart';
 import 'package:zylix/presentation/shared/color.dart';
 import 'package:zylix/presentation/widgets/atoms/custom_elevated_button.dart';
@@ -16,11 +16,11 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   final isLoading = ValueNotifier<bool>(true);
 
   Future<void> saveInitialData() async {
-    await NativeBridge.saveKeyValue("firstInit", true);
+    await AppSystemService.instance.saveKeyValue("firstInit", true);
   }
 
   Future<void> checkFirstInit() async {
-    bool firstInit = await NativeBridge.getKeyValue("firstInit");
+    bool firstInit = await AppSystemService.instance.getKeyValue("firstInit");
     if (mounted) {
       if (firstInit) {
         Navigator.pushReplacement(
