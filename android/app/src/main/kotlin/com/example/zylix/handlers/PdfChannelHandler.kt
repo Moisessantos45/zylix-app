@@ -101,7 +101,7 @@ class PdfChannelHandler(private val context: Context) {
         paths: List<String>?,
         outputDirPath: String?,
         action: String,
-        block: (List<String>, String) -> Unit
+        block: suspend (List<String>, String) -> Unit
     ) {
         if (paths == null || outputDirPath == null) {
             result.error("INVALID_ARGUMENT", "Paths or output dir path is null", null)
